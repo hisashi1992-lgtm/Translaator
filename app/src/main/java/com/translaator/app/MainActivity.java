@@ -8,8 +8,10 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.*;
 import android.widget.*;
-import android.text.TextUtils;
-import android.content.ComponentName;
+import android.net.Uri;
+import android.os.Build;
+import android.media.projection.MediaProjectionManager;
+import android.media.projection.MediaProjectionConfig;
 import java.util.concurrent.*;
 
 public class MainActivity extends Activity {
@@ -31,12 +33,33 @@ public class MainActivity extends Activity {
         add(intro,text("译",42,GREEN,true),12);add(intro,text("看不懂？点一下。",24,INK,true),8);add(intro,text("在其他应用上选择中文或英文，即可翻译当前屏幕。",17,MUTED,false),0);add(root,intro,22);
         add(root,text("初次设置",20,INK,true),12);
         permission=text("检查权限中",16,MUTED,false);add(root,permission,8);
-        add(root,button("开启屏幕翻译服务",()->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))),16);
+        add(root,button("允许显示悬浮按钮",()->startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())))),10);
+        add(root,button("开始屏幕翻译",this::requestCapture),10);
+        add(root,button("停止屏幕翻译",()->{stopService(new Intent(this,ScreenService.class));permission.setText("翻译已停止");}),16);
         models=text(getPreferences(0).getBoolean("prepared",false)?"常用语言模型已下载":"首次需要下载中文、英文和马来文模型（建议使用 Wi-Fi）",15,MUTED,false);add(root,models,8);
         TextView download=button("下载离线语言模型",()->{});download.setOnClickListener(v->{download.setEnabled(false);models.setText("正在下载语言模型…");worker.execute(()->{try(Engine e=new Engine()){e.prepare();getPreferences(0).edit().putBoolean("prepared",true).apply();runOnUiThread(()->models.setText("常用语言模型已下载，可以离线使用。"));}catch(Exception e){runOnUiThread(()->models.setText("下载未完成，请连接网络后重试。"));}finally{runOnUiThread(()->download.setEnabled(true));}});});add(root,download,20);
-        add(root,text("隐私：仅在你主动选择翻译时读取画面。截图和翻译内容不保存、不上传；密码和受保护页面不翻译。关闭无障碍服务即可停止浮动按钮。",15,MUTED,false),0);
+        add(root,text("隐私：每次启动需同意系统屏幕共享。仅在你主动选择翻译时获取画面；截图和文字不保存、不上传。系统保护的内容不会被捕获。不要翻译密码或付款页面。可随时通过通知或系统停止共享。",15,MUTED,false),0);
         setContentView(scroll);
     }
-    @Override protected void onResume(){super.onResume();String enabled=Settings.Secure.getString(getContentResolver(),Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);boolean on=false;ComponentName wanted=new ComponentName(this,ScreenService.class);if(enabled!=null)for(String s:enabled.split(":")){if(wanted.equals(ComponentName.unflattenFromString(s)))on=true;}if(permission!=null)permission.setText(on?"✓ 屏幕翻译服务已开启":"需要开启无障碍服务；无需另开悬浮窗权限。");}
+    private void requestCapture(){
+        if(!Settings.canDrawOverlays(this)){permission.setText("请先允许悬浮按钮");return;}
+        if(ScreenService.running){moveTaskToBack(true);return;}
+        MediaProjectionManager manager=getSystemService(MediaProjectionManager.class);
+        if(manager==null){permission.setText("设备不支持屏幕共享");return;}
+        Intent request=Build.VERSION.SDK_INT>=34?manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()):manager.createScreenCaptureIntent();
+        startActivityForResult(request,101);
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=101)return;
+        if(result!=RESULT_OK||data==null){permission.setText("未授权屏幕共享");return;}
+        if(!Settings.canDrawOverlays(this)){permission.setText("请先允许悬浮按钮");return;}
+        try{
+            Intent service=new Intent(this,ScreenService.class).putExtra("resultCode",result).putExtra("captureData",data);
+            startForegroundService(service);
+            moveTaskToBack(true);
+        }catch(RuntimeException e){permission.setText("无法启动，请重新授权");}
+    }
+    @Override protected void onResume(){super.onResume();if(permission!=null)permission.setText(ScreenService.running?"✓ 翻译服务运行中":Settings.canDrawOverlays(this)?"✓ 悬浮按钮权限已开启":"请先开启悬浮按钮权限");}
     @Override protected void onDestroy(){worker.shutdown();super.onDestroy();}
 }

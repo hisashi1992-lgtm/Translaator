@@ -1,13 +1,21 @@
 package com.translaator.app;
-import android.accessibilityservice.AccessibilityService;
+import android.app.*;
+import android.content.*;
+import android.content.res.Configuration;
+import android.content.pm.ServiceInfo;
+import android.hardware.display.*;
+import android.media.*;
+import android.media.projection.*;
+import android.provider.Settings;
+import java.nio.ByteBuffer;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.graphics.*;
-import android.hardware.HardwareBuffer;
+
 import android.os.*;
 import android.text.*;
 import android.view.*;
-import android.view.accessibility.*;
+
 import android.widget.*;
 import com.google.android.gms.tasks.Tasks;
 import com.google.mlkit.vision.common.InputImage;
@@ -16,7 +24,7 @@ import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions;
 import java.util.*;
 import java.util.concurrent.*;
 
-public class ScreenService extends AccessibilityService {
+public class ScreenService extends Service {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private WindowManager wm;
@@ -26,19 +34,64 @@ public class ScreenService extends AccessibilityService {
     private WindowManager.LayoutParams bubbleParams;
     private volatile int generation=0;
     private boolean busy=false; private volatile boolean dead=false;
-    private String activePackage="";
+    public static volatile boolean running=false;
+    private MediaProjection projection;
+    private VirtualDisplay virtualDisplay;
+    private ImageReader reader;
+    private int captureWidth,captureHeight;
+    private boolean screenReceiverRegistered=false;
+    private final BroadcastReceiver screenReceiver=new BroadcastReceiver(){
+        @Override public void onReceive(Context c,Intent i){if(Intent.ACTION_SCREEN_OFF.equals(i.getAction()))stopSelf();}
+    };
+    private final MediaProjection.Callback projectionCallback=new MediaProjection.Callback(){
+        @Override public void onStop(){stopSelf();}
+        @Override public void onCapturedContentResize(int width,int height){
+            if(width!=captureWidth||height!=captureHeight){notice("屏幕尺寸已变化，请重新启动翻译");stopSelf();}
+        }
+    };
     private static final int GREEN=0xff006a5e;
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private WindowManager.LayoutParams params(int w,int h,int flags){
-        WindowManager.LayoutParams p=new WindowManager.LayoutParams(w,h,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,flags,PixelFormat.TRANSLUCENT);
+        WindowManager.LayoutParams p=new WindowManager.LayoutParams(w,h,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,flags,PixelFormat.TRANSLUCENT);
         p.gravity=Gravity.TOP|Gravity.LEFT;p.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;return p;
     }
-    private int screenW(){return wm.getCurrentWindowMetrics().getBounds().width();}
+    private int screenW(){return wm.getMaximumWindowMetrics().getBounds().width();}
     private int screenH(){return wm.getCurrentWindowMetrics().getBounds().height();}
     private TextView label(String s,int size,int color,int bg){
         TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setTypeface(null,Typeface.BOLD);t.setGravity(Gravity.CENTER);t.setBackground(MainActivity.shape(bg,dp(18)));return t;
     }
-    @Override protected void onServiceConnected(){super.onServiceConnected();wm=(WindowManager)getSystemService(WINDOW_SERVICE);showBubble();}
+    @Override public IBinder onBind(Intent i){return null;}
+    @Override public void onCreate(){
+        super.onCreate();
+        wm=getSystemService(WindowManager.class);
+        IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(screenReceiver,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(screenReceiver,filter);
+        screenReceiverRegistered=true;
+    }
+    @Override public int onStartCommand(Intent intent,int flags,int startId){
+        if(intent!=null&&"STOP".equals(intent.getAction())){stopSelf();return START_NOT_STICKY;}
+        if(running)return START_NOT_STICKY;
+        Intent data=intent==null?null:(Build.VERSION.SDK_INT>=33?intent.getParcelableExtra("captureData",Intent.class):intent.getParcelableExtra("captureData"));
+        if(data==null||!Settings.canDrawOverlays(this)){stopSelf();return START_NOT_STICKY;}
+        try{
+            NotificationManager nm=getSystemService(NotificationManager.class);
+            nm.createNotificationChannel(new NotificationChannel("screen_translate","屏幕翻译",NotificationManager.IMPORTANCE_LOW));
+            PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,ScreenService.class).setAction("STOP"),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+            PendingIntent open=PendingIntent.getActivity(this,2,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification n=new Notification.Builder(this,"screen_translate").setSmallIcon(android.R.drawable.ic_menu_view).setContentTitle("一键中文 · 屏幕共享中").setContentText("仅在点击翻译时获取画面").setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,"停止",stop).build()).build();
+            startForeground(21,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+            MediaProjectionManager manager=getSystemService(MediaProjectionManager.class);
+            projection=manager.getMediaProjection(intent.getIntExtra("resultCode",Activity.RESULT_CANCELED),data);
+            if(projection==null)throw new IllegalStateException("No projection");
+            projection.registerCallback(projectionCallback,main);
+            captureWidth=screenW();captureHeight=screenH();
+            virtualDisplay=projection.createVirtualDisplay("Translaator",captureWidth,captureHeight,getResources().getDisplayMetrics().densityDpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,null,null,main);
+            if(virtualDisplay==null)throw new IllegalStateException("No display");
+            showBubble();running=true;
+        }catch(RuntimeException e){notice("无法启动屏幕翻译，请重新授权");stopSelf();}
+        return START_NOT_STICKY;
+    }
+    @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);if(running&&(screenW()!=captureWidth||screenH()!=captureHeight)){notice("屏幕方向已变化，请重新启动翻译");stopSelf();}}
     private void showBubble(){
         if(dead||bubble!=null)return;
         bubble=label("译",28,Color.WHITE,GREEN);bubble.setContentDescription("翻译当前屏幕");bubble.setElevation(dp(6));
@@ -70,35 +123,60 @@ public class ScreenService extends AccessibilityService {
     private void hideMenu(){remove(menu);menu=null;}
     private void clearOverlay(){remove(overlay);overlay=null;}
     private void restoreBubble(){if(bubble!=null){bubble.setVisibility(View.VISIBLE);bubble.setText("译");bubble.setTextSize(28);bubble.setContentDescription("翻译当前屏幕");}}
-    private void cancel(){generation++;busy=false;hideMenu();clearOverlay();restoreBubble();}
-    private boolean password(AccessibilityNodeInfo node,int[] count){
-        if(node==null)return false;try{if(++count[0]>2000)return false;if(node.isPassword())return true;for(int i=0;i<node.getChildCount();i++){if(password(node.getChild(i),count))return true;}return false;}finally{node.recycle();}
-    }
+    private void cancel(){generation++;busy=false;endFrame();hideMenu();clearOverlay();restoreBubble();}
     private boolean blocked(){
-        KeyguardManager k=(KeyguardManager)getSystemService(KEYGUARD_SERVICE);
-        if(k!=null&&k.isKeyguardLocked())return true;
-        return password(getRootInActiveWindow(),new int[]{0});
+        KeyguardManager k=getSystemService(KeyguardManager.class);
+        return k!=null&&k.isKeyguardLocked();
+    }
+    private void endFrame(){
+        if(virtualDisplay!=null)try{virtualDisplay.setSurface(null);}catch(RuntimeException ignored){}
+        if(reader!=null){reader.setOnImageAvailableListener(null,null);reader.close();reader=null;}
     }
     private void capture(String target){
         hideMenu();clearOverlay();
-        if(blocked()){notice("此页面无法翻译：密码或锁屏页面");return;}
-        busy=true;int token=++generation;int width=screenW(),height=screenH();
+        if(blocked()||!running||virtualDisplay==null||!Settings.canDrawOverlays(this)){notice("当前无法翻译，请检查屏幕共享");return;}
+        if(screenW()!=captureWidth||screenH()!=captureHeight){stopSelf();return;}
+        busy=true;int token=++generation;int width=captureWidth,height=captureHeight;
         if(bubble!=null)bubble.setVisibility(View.INVISIBLE);
         main.postDelayed(()->{
             if(dead||generation!=token)return;
-            if(blocked()){failure(token,"此页面无法翻译");return;}
-            try{takeScreenshot(Display.DEFAULT_DISPLAY,getMainExecutor(),new TakeScreenshotCallback(){
-                @Override public void onSuccess(ScreenshotResult result){
-                    Bitmap bitmap=null;HardwareBuffer buf=result.getHardwareBuffer();
-                    try{Bitmap hw=Bitmap.wrapHardwareBuffer(buf,result.getColorSpace());if(hw!=null){bitmap=hw.copy(Bitmap.Config.ARGB_8888,false);hw.recycle();}}catch(RuntimeException ignored){}finally{buf.close();}
-                    if(bitmap==null){failure(token,"无法读取画面");return;}
+            if(blocked()){failure(token,"锁屏时无法翻译");return;}
+            try{
+                endFrame();
+                ImageReader source=ImageReader.newInstance(width,height,PixelFormat.RGBA_8888,2);
+                reader=source;
+                
+                source.setOnImageAvailableListener(r->{
+                    if(reader!=source||dead||generation!=token)return;
+                    Bitmap bitmap=null;
+                    try(Image image=r.acquireLatestImage()){
+                        if(image==null)return;
+                        if(blocked()){failure(token,"锁屏时无法翻译");return;}
+                        Image.Plane plane=image.getPlanes()[0];
+                        ByteBuffer buffer=plane.getBuffer();
+                        int stride=plane.getRowStride(),pixel=plane.getPixelStride();
+                        int padded=stride/pixel;
+                        Bitmap full=Bitmap.createBitmap(padded,height,Bitmap.Config.ARGB_8888);
+                        try{
+                            // The final row may omit trailing padding; copy only valid pixels.
+                            if(buffer.remaining()>=full.getByteCount())full.copyPixelsFromBuffer(buffer);
+                            else {
+                                ByteBuffer packed=ByteBuffer.allocateDirect(padded*height*4);
+                                packed.put(buffer);packed.rewind();full.copyPixelsFromBuffer(packed);
+                            }
+                            bitmap=Bitmap.createBitmap(full,0,0,width,height);
+                        }finally{if(bitmap!=full)full.recycle();}
+                    }catch(RuntimeException e){failure(token,"无法读取画面");return;}
+                    if(bitmap==null)return;
+                    endFrame();
                     if(dead||generation!=token){bitmap.recycle();return;}
                     final Bitmap captured=bitmap;restoreBubble();bubble.setText("…");bubble.setContentDescription("取消翻译");
                     try{worker.execute(()->process(captured,target,token,width,height));}catch(RejectedExecutionException e){captured.recycle();failure(token,"翻译服务已关闭");}
-                }
-                @Override public void onFailure(int code){failure(token,"此页面无法翻译，请稍后重试");}
-            });}catch(RuntimeException e){failure(token,"无法读取画面");}
-        },220);
+                },main);
+                virtualDisplay.setSurface(source.getSurface());
+                main.postDelayed(()->{if(generation==token&&reader==source)failure(token,"无法获取屏幕画面，请重新启动翻译");},4000);
+            }catch(RuntimeException e){failure(token,"无法读取画面，请重新授权");}
+        },250);
     }
     private static final class Piece{final Rect box;final String text;Piece(Rect b,String t){box=new Rect(b);text=t;}}
     private void process(Bitmap bitmap,String target,int token,int width,int height){
@@ -121,13 +199,17 @@ public class ScreenService extends AccessibilityService {
             busy=false;restoreBubble();
             if(pieces.isEmpty()){notice(failed>0?"翻译未完成，请检查语言模型":"没有需要翻译的文字");return;}
             overlay=new TranslationView(this,pieces,bw,bh);
-            WindowManager.LayoutParams p=params(-1,-1,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
-            wm.addView(overlay,p); // Place floating control above translation surface.
-            if(bubble!=null){remove(bubble);wm.addView(bubble,bubbleParams);bubble.setText("原文");bubble.setTextSize(17);bubble.setContentDescription("恢复原文");}
-            if(failed>0)notice("部分文字未能翻译");
+            WindowManager.LayoutParams p=params(-1,-1,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+            // Read-only review: dismiss before interacting with the underlying app.
+            overlay.setContentDescription("翻译预览，点击任意位置恢复原文");
+            overlay.setOnClickListener(v->cancel());
+            try{wm.addView(overlay,p);}catch(RuntimeException e){cancel();notice("无法显示翻译覆盖层");return;}
+            main.postDelayed(()->{if(generation==token&&overlay!=null)cancel();},30000);
+            if(bubble!=null){remove(bubble);try{wm.addView(bubble,bubbleParams);}catch(RuntimeException e){stopSelf();return;}bubble.setText("原文");bubble.setTextSize(17);bubble.setContentDescription("恢复原文");}
+            notice(failed>0?"部分文字未能翻译，点击画面恢复原文":"点击画面或原文按钮恢复原文");
         });
     }
-    private void failure(int token,String message){main.post(()->{if(dead||generation!=token)return;busy=false;restoreBubble();notice(message);});}
+    private void failure(int token,String message){main.post(()->{if(dead||generation!=token)return;busy=false;endFrame();restoreBubble();notice(message);});}
     private void notice(String message){Toast.makeText(this,message,Toast.LENGTH_SHORT).show();}
     private final class TranslationView extends View {
         private final List<Piece> items;private final int width,height;private final Paint bg=new Paint(Paint.ANTI_ALIAS_FLAG);private final TextPaint text=new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -144,12 +226,12 @@ public class ScreenService extends AccessibilityService {
             }
         }
     }
-    @Override public void onAccessibilityEvent(AccessibilityEvent e){
-        if(e==null)return;CharSequence pkg=e.getPackageName();if(pkg==null||getPackageName().contentEquals(pkg))return;
-        int type=e.getEventType();
-        if(type==AccessibilityEvent.TYPE_VIEW_SCROLLED){if(busy||overlay!=null)cancel();return;}
-        if(type==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED){String next=pkg.toString();if(!next.equals(activePackage)){activePackage=next;cancel();}else if(overlay!=null||busy)cancel();}
+    @Override public void onDestroy(){
+        dead=true;running=false;generation++;busy=false;
+        if(screenReceiverRegistered){unregisterReceiver(screenReceiver);screenReceiverRegistered=false;}
+        endFrame();hideMenu();clearOverlay();remove(bubble);bubble=null;
+        if(virtualDisplay!=null){virtualDisplay.release();virtualDisplay=null;}
+        if(projection!=null){projection.unregisterCallback(projectionCallback);projection.stop();projection=null;}
+        worker.shutdownNow();stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
     }
-    @Override public void onInterrupt(){cancel();}
-    @Override public void onDestroy(){dead=true;generation++;worker.shutdownNow();hideMenu();clearOverlay();remove(bubble);bubble=null;super.onDestroy();}
 }

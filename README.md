@@ -1,17 +1,21 @@
-# Translaator · 一键中文
+# Translaator · 一键中文 v0.2.0
 
-Android 11+ screen translation MVP. [Figma design](https://www.figma.com/design/wUBC91HB1p3xM0POqwhNNL).
+Android 11+ screen translation. [Figma design](https://www.figma.com/design/wUBC91HB1p3xM0POqwhNNL).
 
-## Install and use
-Build with JDK 17, Gradle 8.9 and Android SDK 35: `gradle :app:assembleDebug`. GitHub Actions also uploads a debug APK artifact after tests.
-Open the app, download common offline language models (Wi-Fi recommended), then explicitly enable the accessibility service in Android Settings. For sideloaded apps, Android may require allowing restricted settings in App info. Drag the floating 译 button to a comfortable position. Tap it and choose 中文 or English. Tap 原文 to clear. Scrolling or switching windows clears stale results. Disable the accessibility service to stop the floating button.
+## Use
+1. Install the APK from a trusted distribution channel and keep Play Protect enabled.
+2. Open the app and download common offline models (Wi-Fi recommended).
+3. Allow display over other apps, then tap 开始屏幕翻译. Approve Android's screen-sharing dialog for the full display.
+4. Drag the floating 译 button, tap and choose 中文 or English.
+5. Read translated preview; tap anywhere on it or 原文 to dismiss before interacting with the app. Preview expires after 30 seconds.
+6. Stop using the persistent foreground service notification or Android screen-sharing controls. Locking the screen or changing orientation ends the session; restart with consent if necessary.
 
 ## Architecture
-- User-triggered screenshot via AccessibilityService (Android 11+); no continuous screenshots or automatic interactions.
-- Bundled ML Kit Chinese/Latin text recognition; ML Kit language identification and on-device translation. Models download on first use. No cloud translation, API key or paid server.
-- Heuristic Manglish normalization, Han/Latin segmentation and language identification. The dictionary is intentionally small; mixed-language syntax is best-effort, not a generative AI engine.
-- Non-touchable translation overlay plus separately touchable floating controls. Secure screenshot restrictions are respected; password nodes and locked screens are excluded. Screenshot bitmaps remain in memory and are discarded. No app-side screenshot/text storage or upload.
-- OCR boxes are approximate; text can overlap for long translations. Chinese/Latin OCR does not cover every script. Some apps, keyboards and secure windows cannot be captured. Service survival is subject to Android/OEM policies.
+- Android MediaProjection with explicit user consent and foreground service. No AccessibilityService or accessibility binding permission. Virtual display output is attached only for a user-requested frame, then detached. No screenshot/text upload or persistence.
+- Bundled ML Kit Chinese/Latin OCR, language identification, on-device translation, Manglish dictionary and Han/Latin segmentation. Model downloads require Internet; translation can work offline after download. No paid API key.
+- Protected Android windows are excluded by system capture restrictions; overlays may also be hidden by apps. Avoid translating passwords, payments, or sensitive personal data.
+- Android can end screen-sharing sessions; the bubble is not guaranteed to remain active after lock or restart. New consent is required for each new session. No automatic startup or security circumvention.
+- OCR bounding boxes and translations are approximate. Device tests required: full-display consent, model downloads, screen capture, both languages, locked/secure screens, overlay dismissal and stopping sharing. No guarantee of installation approval by Play Protect.
 
-## Test checklist
-Run unit tests; on a physical device verify permissions, screenshot capture, model downloads and offline mode, WhatsApp mixed text, Chinese/English options, drag, scrolling, orientation, secure screens and disable behavior. Never use machine translation as the sole basis for medical, financial or legal decisions.
+## Build
+JDK 17, Gradle 8.9, SDK 35. GitHub Actions runs unit tests and uploads debug APK.
