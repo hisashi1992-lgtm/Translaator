@@ -180,19 +180,29 @@ public class ScreenService extends Service {
     }
     private static final class Piece{final Rect box;final String text;Piece(Rect b,String t){box=new Rect(b);text=t;}}
     private void process(Bitmap bitmap,String target,int token,int width,int height){
-        List<Piece> pieces=new ArrayList<>();int failures=0;int bw=bitmap.getWidth(),bh=bitmap.getHeight();
+        List<Piece> pieces=new ArrayList<>();int failures=0;boolean cloudFailed=false;int bw=bitmap.getWidth(),bh=bitmap.getHeight();
         try(Engine engine=new Engine()){
             TextRecognizer ocr=TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
             try{
                 Text result=Tasks.await(ocr.process(InputImage.fromBitmap(bitmap,0)),30,TimeUnit.SECONDS);
+                List<Rect> bounds=new ArrayList<>();List<String> originals=new ArrayList<>();
                 for(Text.TextBlock block:result.getTextBlocks()){
                     if(dead||generation!=token)return;
                     Rect r=block.getBoundingBox();String raw=block.getText();if(r==null||r.top<dp(28)||r.bottom>bh-dp(24)||raw.trim().isEmpty())continue;
-                    try{String translated=engine.translate(raw,target);if(!translated.isEmpty()&&!translated.equals(raw))pieces.add(new Piece(r,translated));}catch(Exception e){failures++;}
+                    bounds.add(r);originals.add(raw);
+                }
+                List<String> smart=null;String key=CloudTranslator.key(this);
+                if(!key.isEmpty()&&!originals.isEmpty()){
+                    try{smart=CloudTranslator.translate(originals,target,key);}catch(Exception e){cloudFailed=true;}
+                }
+                for(int i=0;i<originals.size();i++){
+                    if(dead||generation!=token)return;
+                    String raw=originals.get(i);
+                    try{String translated=smart==null?engine.translate(raw,target):smart.get(i);if(!translated.isEmpty()&&!translated.equals(raw))pieces.add(new Piece(bounds.get(i),translated));}catch(Exception e){failures++;}
                 }
             }finally{ocr.close();}
         }catch(Exception e){failure(token,"文字识别失败，请重试");return;}finally{bitmap.recycle();}
-        final int failed=failures;
+        final int failed=failures;final boolean offlineFallback=cloudFailed;
         main.post(()->{
             if(dead||generation!=token)return;
             if(screenW()!=width||screenH()!=height||blocked()){cancel();return;}
@@ -206,7 +216,7 @@ public class ScreenService extends Service {
             try{wm.addView(overlay,p);}catch(RuntimeException e){cancel();notice("无法显示翻译覆盖层");return;}
             main.postDelayed(()->{if(generation==token&&overlay!=null)cancel();},30000);
             if(bubble!=null){remove(bubble);try{wm.addView(bubble,bubbleParams);}catch(RuntimeException e){stopSelf();return;}bubble.setText("原文");bubble.setTextSize(17);bubble.setContentDescription("恢复原文");}
-            notice(failed>0?"部分文字未能翻译，点击画面恢复原文":"点击画面或原文按钮恢复原文");
+            notice(offlineFallback?"智能翻译不可用，已切换离线翻译":failed>0?"部分文字未能翻译，点击画面恢复原文":"点击画面或原文按钮恢复原文");
         });
     }
     private void failure(int token,String message){main.post(()->{if(dead||generation!=token)return;busy=false;endFrame();restoreBubble();notice(message);});}

@@ -31,11 +31,11 @@ final class Engine implements AutoCloseable {
             boolean han=run.codePoints().anyMatch(c->Character.UnicodeScript.of(c)==Character.UnicodeScript.HAN);
             String source=han?"zh":Tasks.await(id.identifyLanguage(run),10,TimeUnit.SECONDS);
             String text=run;
-            if(!han && (source.equals("en")||source.equals("ms")||source.equals("und")||source.equals("id")) && Slang.mixedHint(run)){
+            if(!han && Slang.mixedHint(run)){
                 text=Slang.normalize(run);
                 if(!text.equals(run)) {
                     String normalized=Tasks.await(id.identifyLanguage(text),10,TimeUnit.SECONDS);
-                    source=normalized.equals("und")?"en":normalized;
+                    source=normalized.equals("ms")||normalized.equals("id")?"ms":"en";
                 }
             }
             if(source.equals("und")) source="en";

@@ -4,15 +4,15 @@ Android 11+ screen translation. [Figma design](https://www.figma.com/design/wUBC
 
 ## Use
 1. Install the APK from a trusted distribution channel and keep Play Protect enabled.
-2. Open the app and download common offline models (Wi-Fi recommended).
+2. Open the app and download common offline models (Wi-Fi recommended). For better Malaysian mixed-language translation, optionally obtain a Gemini key from https://aistudio.google.com/apikey and save it in the app.
 3. Allow display over other apps, then tap 开始屏幕翻译. Approve Android's screen-sharing dialog for the full display.
 4. Drag the floating 译 button, tap and choose 中文 or English.
 5. Read translated preview; tap anywhere on it or 原文 to dismiss before interacting with the app. Preview expires after 30 seconds.
 6. Stop using the persistent foreground service notification or Android screen-sharing controls. Locking the screen or changing orientation ends the session; restart with consent if necessary.
 
 ## Architecture
-- Android MediaProjection with explicit user consent and foreground service. No AccessibilityService or accessibility binding permission. Virtual display output is attached only for a user-requested frame, then detached. No screenshot/text upload or persistence.
-- Bundled ML Kit Chinese/Latin OCR, language identification, on-device translation, Manglish dictionary and Han/Latin segmentation. Model downloads require Internet; translation can work offline after download. No paid API key.
+- Android MediaProjection with explicit user consent and foreground service. No AccessibilityService or accessibility binding permission. Virtual display output is attached only for a user-requested frame, then detached. Screenshots are not uploaded or persisted. With a user-supplied Gemini API key, OCR text is sent to Gemini in one request per screen for contextual translation. Without a key or on API failure, on-device translation is used.
+- Bundled ML Kit Chinese/Latin OCR, language identification, on-device translation, Manglish dictionary and Han/Latin segmentation. Model downloads require Internet; translation can work offline after download. Offline mode requires no API key. Optional Gemini 3.5 Flash-Lite smart mode uses your own API key; provider quotas and billing apply. Add the key in the app settings; it is never committed to the repository.
 - Protected Android windows are excluded by system capture restrictions; overlays may also be hidden by apps. Avoid translating passwords, payments, or sensitive personal data.
 - Android can end screen-sharing sessions; the bubble is not guaranteed to remain active after lock or restart. New consent is required for each new session. No automatic startup or security circumvention.
 - OCR bounding boxes and translations are approximate. Device tests required: full-display consent, model downloads, screen capture, both languages, locked/secure screens, overlay dismissal and stopping sharing. No guarantee of installation approval by Play Protect.

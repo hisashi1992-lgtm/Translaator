@@ -38,7 +38,12 @@ public class MainActivity extends Activity {
         add(root,button("停止屏幕翻译",()->{stopService(new Intent(this,ScreenService.class));permission.setText("翻译已停止");}),16);
         models=text(getPreferences(0).getBoolean("prepared",false)?"常用语言模型已下载":"首次需要下载中文、英文和马来文模型（建议使用 Wi-Fi）",15,MUTED,false);add(root,models,8);
         TextView download=button("下载离线语言模型",()->{});download.setOnClickListener(v->{download.setEnabled(false);models.setText("正在下载语言模型…");worker.execute(()->{try(Engine e=new Engine()){e.prepare();getPreferences(0).edit().putBoolean("prepared",true).apply();runOnUiThread(()->models.setText("常用语言模型已下载，可以离线使用。"));}catch(Exception e){runOnUiThread(()->models.setText("下载未完成，请连接网络后重试。"));}finally{runOnUiThread(()->download.setEnabled(true));}});});add(root,download,20);
-        add(root,text("隐私：每次启动需同意系统屏幕共享。仅在你主动选择翻译时获取画面；截图和文字不保存、不上传。系统保护的内容不会被捕获。不要翻译密码或付款页面。可随时通过通知或系统停止共享。",15,MUTED,false),0);
+        add(root,text("智能翻译 · Gemini AI",20,INK,true),8);
+        add(root,text("适合马来文、英文、中文混合的工作及日常消息。输入自己的 API 密钥即可启用；留空使用离线翻译。",15,MUTED,false),8);
+        EditText keyField=new EditText(this);keyField.setSingleLine(true);keyField.setHint("Gemini API Key");keyField.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);keyField.setText(CloudTranslator.key(this));add(root,keyField,8);
+        add(root,button("保存智能翻译设置",()->{getSharedPreferences(CloudTranslator.PREFS,0).edit().putString(CloudTranslator.KEY,keyField.getText().toString().trim()).apply();Toast.makeText(this,CloudTranslator.key(this).isEmpty()?"离线翻译已启用":"智能翻译已启用",Toast.LENGTH_SHORT).show();}),8);
+        add(root,button("获取 Gemini API Key",()->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://aistudio.google.com/apikey")))),20);
+        add(root,text("隐私：仅在你主动选择翻译时获取画面。启用智能翻译时，识别出的屏幕文字会发送到 Google Gemini；截图不上传。无密钥或网络失败时使用离线翻译。不要翻译密码或付款页面。",15,MUTED,false),0);
         setContentView(scroll);
     }
     private void requestCapture(){
