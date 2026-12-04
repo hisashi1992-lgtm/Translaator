@@ -40,7 +40,17 @@ jobs:
           test -f "$SDK/platforms/android-35/android.jar"
           test -x "$SDK/build-tools/35.0.0/aapt2"
       - name: Unit tests and debug build
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if gradle --no-daemon --no-build-cache --no-configuration-cache :app:testDebugUnitTest :app:assembleDebug; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            echo "::warning::Gradle build failed; retrying with downloaded dependencies retained."
+            sleep $((attempt * 30))
+          done
       - name: Name demo APK
         run: cp app/build/outputs/apk/debug/app-debug.apk translaator-demo.apk
       - uses: actions/upload-artifact@v4
@@ -74,7 +84,7 @@ jobs:
           except (ValueError, TypeError):
               pass
           value = re.sub(r"^\s*(?:export\s+)?(?:GEMINI_API_KEY|GOOGLE_API_KEY|API_KEY)\s*=\s*", "", value, flags=re.I)
-          value = value.strip().strip("'\"\`").strip()
+          value = value.strip().strip("'\""+chr(96)).strip()
           match = re.search(r"(?<![A-Za-z0-9_-])AIza[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])", value)
           if match:
               value = match.group()
@@ -106,7 +116,7 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y p7zip-full
           fi
-          gradle --no-daemon --no-build-cache --no-configuration-cache :app:assembleDebug
+          gradle --offline --no-daemon --no-build-cache --no-configuration-cache :app:assembleDebug
           mkdir -p personal-build
           cp app/build/outputs/apk/debug/app-debug.apk personal-build/translaator-personal.apk
           (cd personal-build && 7z a -t7z -mhe=on -p"$GEMINI_API_KEY" ../translaator-personal.7z translaator-personal.apk >/dev/null)
