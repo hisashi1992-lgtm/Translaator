@@ -1,13 +1,19 @@
 plugins { id 'com.android.application' }
+def embeddedGeminiKey = (System.getenv('GEMINI_API_KEY') ?: '').trim()
+if (embeddedGeminiKey && !(embeddedGeminiKey ==~ /[A-Za-z0-9_-]+/)) {
+    throw new GradleException('Invalid Gemini API key format')
+}
 android {
+    buildFeatures { buildConfig true }
     namespace 'com.translaator.app'
     compileSdk 35
     defaultConfig {
         applicationId 'com.translaator.app'
         minSdk 30
         targetSdk 35
-        versionCode 2
-        versionName '0.2.0'
+        versionCode 3
+        versionName '0.3.0'
+        buildConfigField 'String', 'GEMINI_API_KEY', '"' + embeddedGeminiKey + '"'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

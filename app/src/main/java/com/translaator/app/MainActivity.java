@@ -39,8 +39,9 @@ public class MainActivity extends Activity {
         models=text(getPreferences(0).getBoolean("prepared",false)?"常用语言模型已下载":"首次需要下载中文、英文和马来文模型（建议使用 Wi-Fi）",15,MUTED,false);add(root,models,8);
         TextView download=button("下载离线语言模型",()->{});download.setOnClickListener(v->{download.setEnabled(false);models.setText("正在下载语言模型…");worker.execute(()->{try(Engine e=new Engine()){e.prepare();getPreferences(0).edit().putBoolean("prepared",true).apply();runOnUiThread(()->models.setText("常用语言模型已下载，可以离线使用。"));}catch(Exception e){runOnUiThread(()->models.setText("下载未完成，请连接网络后重试。"));}finally{runOnUiThread(()->download.setEnabled(true));}});});add(root,download,20);
         add(root,text("智能翻译 · Gemini AI",20,INK,true),8);
-        add(root,text("适合马来文、英文、中文混合的工作及日常消息。输入自己的 API 密钥即可启用；留空使用离线翻译。",15,MUTED,false),8);
-        EditText keyField=new EditText(this);keyField.setSingleLine(true);keyField.setHint("Gemini API Key");keyField.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);keyField.setText(CloudTranslator.key(this));add(root,keyField,8);
+        add(root,text(BuildConfig.GEMINI_API_KEY.isEmpty()?"普通版本 · 需配置密钥":"私人版本 · Gemini 已预配置，无需输入密钥",15,MUTED,false),8);
+        add(root,text("适合马来文、英文、中文混合的工作及日常消息。私人版本已配置密钥；也可以输入自己的密钥覆盖默认设置。",15,MUTED,false),8);
+        EditText keyField=new EditText(this);keyField.setSingleLine(true);keyField.setHint("Gemini API Key");keyField.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);keyField.setText(CloudTranslator.customKey(this));add(root,keyField,8);
         add(root,button("保存智能翻译设置",()->{getSharedPreferences(CloudTranslator.PREFS,0).edit().putString(CloudTranslator.KEY,keyField.getText().toString().trim()).apply();Toast.makeText(this,CloudTranslator.key(this).isEmpty()?"离线翻译已启用":"智能翻译已启用",Toast.LENGTH_SHORT).show();}),8);
         add(root,button("获取 Gemini API Key",()->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://aistudio.google.com/apikey")))),20);
         add(root,text("OpenAI GPT 智能翻译（可选）",20,INK,true),8);

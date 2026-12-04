@@ -31,7 +31,8 @@ final class CloudTranslator {
             return translated;
         }finally{c.disconnect();}
     }
-    static String key(Context c){return c.getSharedPreferences(PREFS,0).getString(KEY,"").trim();}
+    static String customKey(Context c){return c.getSharedPreferences(PREFS,0).getString(KEY,"").trim();}
+    static String key(Context c){String custom=customKey(c);return custom.isEmpty()?BuildConfig.GEMINI_API_KEY:custom;}
     static List<String> translate(List<String> source,String target,String key) throws Exception {
         if(source.isEmpty()) return Collections.emptyList();
         JSONArray entries=new JSONArray();
