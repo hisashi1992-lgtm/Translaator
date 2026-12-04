@@ -60,6 +60,48 @@ jobs:
             echo "::warning::GEMINI_API_KEY is missing; only the ordinary APK is available."
             exit 0
           fi
+          # Accept copied keys with quotes, assignment prefixes or pasted JSON.
+          # Never print the original or cleaned credential.
+          GEMINI_API_KEY="$(python3 - <<'PY'
+          import json, os, re, sys
+          value = os.environ["GEMINI_API_KEY"].strip().lstrip("\ufeff").strip()
+          try:
+              obj = json.loads(value)
+              if isinstance(obj, str):
+                  value = obj
+              elif isinstance(obj, dict):
+                  value = next((obj[k] for k in ("GEMINI_API_KEY", "apiKey", "api_key", "key") if isinstance(obj.get(k), str)), value)
+          except (ValueError, TypeError):
+              pass
+          value = re.sub(r"^\s*(?:export\s+)?(?:GEMINI_API_KEY|GOOGLE_API_KEY|API_KEY)\s*=\s*", "", value, flags=re.I)
+          value = value.strip().strip("'\"\`").strip()
+          match = re.search(r"(?<![A-Za-z0-9_-])AIza[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])", value)
+          if match:
+              value = match.group()
+          else:
+              value = re.sub(r"[\s\u200b\u200c\u200d\ufeff]+", "", value)
+          if not re.fullmatch(r"[A-Za-z0-9_-]{20,512}", value):
+              print("::error::Gemini secret is not a recognizable key. Copy only the API key from AI Studio into GEMINI_API_KEY.", file=sys.stderr)
+              sys.exit(1)
+          print(value)
+          PY
+          )"
+          echo "::add-mask::$GEMINI_API_KEY"
+          export GEMINI_API_KEY
+          # A safe preflight detects invalid credentials without exposing the key.
+          python3 - <<'PY'
+          import os, urllib.request, urllib.error
+          req = urllib.request.Request(
+              "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
+              headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]})
+          try:
+              with urllib.request.urlopen(req, timeout=15) as response:
+                  print("Gemini credential preflight: accepted")
+          except urllib.error.HTTPError as e:
+              print(f"::warning::Gemini credential preflight returned HTTP {e.code}; verify API access if translation fails.")
+          except (OSError, TimeoutError):
+              print("::warning::Gemini credential preflight unavailable; continuing build.")
+          PY
           if ! command -v 7z >/dev/null 2>&1; then
             sudo apt-get update -qq
             sudo apt-get install -y p7zip-full
