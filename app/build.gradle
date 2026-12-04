@@ -1,6 +1,6 @@
 plugins { id 'com.android.application' }
 def embeddedGeminiKey = (System.getenv('GEMINI_API_KEY') ?: '').trim()
-if (embeddedGeminiKey && !(embeddedGeminiKey ==~ /[A-Za-z0-9_-]+/)) {
+if (embeddedGeminiKey && !(embeddedGeminiKey ==~ /[A-Za-z0-9_.-]+={0,2}/)) {
     throw new GradleException('Invalid Gemini API key format')
 }
 android {
