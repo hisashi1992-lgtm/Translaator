@@ -43,7 +43,17 @@ public class MainActivity extends Activity {
         EditText keyField=new EditText(this);keyField.setSingleLine(true);keyField.setHint("Gemini API Key");keyField.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);keyField.setText(CloudTranslator.key(this));add(root,keyField,8);
         add(root,button("保存智能翻译设置",()->{getSharedPreferences(CloudTranslator.PREFS,0).edit().putString(CloudTranslator.KEY,keyField.getText().toString().trim()).apply();Toast.makeText(this,CloudTranslator.key(this).isEmpty()?"离线翻译已启用":"智能翻译已启用",Toast.LENGTH_SHORT).show();}),8);
         add(root,button("获取 Gemini API Key",()->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://aistudio.google.com/apikey")))),20);
-        add(root,text("隐私：仅在你主动选择翻译时获取画面。启用智能翻译时，识别出的屏幕文字会发送到 Google Gemini；截图不上传。无密钥或网络失败时使用离线翻译。不要翻译密码或付款页面。",15,MUTED,false),0);
+        add(root,text("OpenAI GPT 智能翻译（可选）",20,INK,true),8);
+        add(root,text("需自行部署 HTTPS 翻译网关并开通独立的 OpenAI API 计费。ChatGPT Plus 不含 API 额度。设置后优先使用 GPT；失败时切换 Gemini 或离线。请勿在此输入 OpenAI API Key。",15,MUTED,false),8);
+        EditText gateway=new EditText(this);gateway.setSingleLine(true);gateway.setHint("https://your-server/translate");gateway.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);gateway.setText(CloudTranslator.gptUrl(this));add(root,gateway,8);
+        EditText gatewayToken=new EditText(this);gatewayToken.setSingleLine(true);gatewayToken.setHint("网关访问令牌（非 API Key）");gatewayToken.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);gatewayToken.setText(CloudTranslator.gptToken(this));add(root,gatewayToken,8);
+        add(root,button("保存 GPT 网关设置",()->{
+            String url=gateway.getText().toString().trim(),token=gatewayToken.getText().toString().trim();
+            if(!url.isEmpty()&&(!url.startsWith("https://")||token.isEmpty())){Toast.makeText(this,"请输入 HTTPS 网关及访问令牌",Toast.LENGTH_SHORT).show();return;}
+            getSharedPreferences(CloudTranslator.PREFS,0).edit().putString(CloudTranslator.GPT_URL,url).putString(CloudTranslator.GPT_TOKEN,url.isEmpty()?"":token).apply();
+            Toast.makeText(this,url.isEmpty()?"GPT 已关闭":"GPT 网关设置已保存",Toast.LENGTH_SHORT).show();
+        }),20);
+        add(root,text("隐私：仅在主动选择翻译时获取画面。启用云端翻译时，识别出的文字将发送到所配置的 GPT 网关或 Google Gemini；截图不上传。不要翻译密码或付款页面。",15,MUTED,false),0);
         setContentView(scroll);
     }
     private void requestCapture(){

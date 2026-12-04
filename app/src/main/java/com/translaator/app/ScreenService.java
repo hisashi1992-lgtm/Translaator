@@ -192,9 +192,14 @@ public class ScreenService extends Service {
                     bounds.add(r);originals.add(raw);
                 }
                 List<String> smart=null;String key=CloudTranslator.key(this);
-                if(!key.isEmpty()&&!originals.isEmpty()){
+                String gateway=CloudTranslator.gptUrl(this);
+                if(!gateway.isEmpty()&&!originals.isEmpty()){
+                    try{smart=CloudTranslator.translateGPT(originals,target,gateway,CloudTranslator.gptToken(this));}catch(Exception e){cloudFailed=true;}
+                }
+                if(smart==null&&!key.isEmpty()&&!originals.isEmpty()){
                     try{smart=CloudTranslator.translate(originals,target,key);}catch(Exception e){cloudFailed=true;}
                 }
+                if(smart!=null)cloudFailed=false;
                 for(int i=0;i<originals.size();i++){
                     if(dead||generation!=token)return;
                     String raw=originals.get(i);

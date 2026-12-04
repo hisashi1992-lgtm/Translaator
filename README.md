@@ -19,3 +19,6 @@ Android 11+ screen translation. [Figma design](https://www.figma.com/design/wUBC
 
 ## Build
 JDK 17, Gradle 8.9, SDK 35. GitHub Actions runs unit tests and uploads debug APK.
+
+## Optional OpenAI GPT
+See [gateway setup](gateway/README.md). Configure the private HTTPS gateway URL and token in the Android app to opt in to paid OpenAI translation. GPT falls back to configured Gemini, then offline. No OpenAI key is embedded in Android. A gateway is not deployed automatically.
