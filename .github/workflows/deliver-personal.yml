@@ -1,0 +1,33 @@
+name: Private APK direct delivery
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/deliver-personal.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  deliver:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Repackage existing successful personal APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$GEMINI_API_KEY"
+          gh api repos/${{ github.repository }}/actions/artifacts/15819694740/zip > artifact.zip
+          unzip -q artifact.zip -d input
+          mkdir -p output
+          7z x -y -p"$GEMINI_API_KEY" -ooutput input/translaator-personal.7z >/dev/null
+          openssl cms -encrypt -binary -aes256 -in output/translaator-personal.apk -outform DER -out translaator-personal.cms .github/delivery-cert.pem
+          rm -rf output input artifact.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: translaator-direct-delivery
+          path: translaator-personal.cms
+          retention-days: 3

@@ -119,13 +119,13 @@ jobs:
           gradle --offline --no-daemon --no-build-cache --no-configuration-cache :app:assembleDebug
           mkdir -p personal-build
           cp app/build/outputs/apk/debug/app-debug.apk personal-build/translaator-personal.apk
-          (cd personal-build && 7z a -t7z -mhe=on -p"$GEMINI_API_KEY" ../translaator-personal.7z translaator-personal.apk >/dev/null)
+          openssl cms -encrypt -binary -aes256 -in personal-build/translaator-personal.apk -outform DER -out translaator-personal.cms .github/delivery-cert.pem
           rm -rf personal-build app/build
       - name: Upload encrypted personal APK
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         uses: actions/upload-artifact@v4
         with:
-          name: translaator-personal-encrypted
-          path: translaator-personal.7z
+          name: translaator-direct-delivery
+          path: translaator-personal.cms
           if-no-files-found: ignore
           retention-days: 3
