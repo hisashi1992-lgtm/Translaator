@@ -9,9 +9,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.*;
 import android.widget.*;
 import android.net.Uri;
-import android.os.Build;
-import android.media.projection.MediaProjectionManager;
-import android.media.projection.MediaProjectionConfig;
 import java.util.concurrent.*;
 
 public class MainActivity extends Activity {

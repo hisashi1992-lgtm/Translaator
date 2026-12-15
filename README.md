@@ -1,31 +1,49 @@
-# Translaator · 一键中文 v0.3.0
+# Translaator · 一键中文
 
-Android 11+ screen translation. [Figma design](https://www.figma.com/design/wUBC91HB1p3xM0POqwhNNL).
+Native Android screen translation for Android 11+. [Figma design](https://www.figma.com/design/wUBC91HB1p3xM0POqwhNNL).
 
-## Use
-1. Install the APK from a trusted distribution channel and keep Play Protect enabled.
-2. Open the app and download common offline models (Wi-Fi recommended). For better Malaysian mixed-language translation, optionally obtain a Gemini key from https://aistudio.google.com/apikey and save it in the app.
-3. Allow display over other apps, then tap 开始屏幕翻译. Approve Android's screen-sharing dialog for the full display.
-4. Drag the floating 译 button, tap and choose 中文 or English.
-5. Read translated preview; tap anywhere on it or 原文 to dismiss before interacting with the app. Preview expires after 30 seconds.
-6. Stop using the persistent foreground service notification or Android screen-sharing controls. Locking the screen or changing orientation ends the session; restart with consent if necessary.
+## How to use
 
-## Architecture
-- Android MediaProjection with explicit user consent and foreground service. No AccessibilityService or accessibility binding permission. Virtual display output is attached only for a user-requested frame, then detached. Screenshots are not uploaded or persisted. With a user-supplied Gemini API key, OCR text is sent to Gemini in one request per screen for contextual translation. Without a key or on API failure, on-device translation is used.
-- Bundled ML Kit Chinese/Latin OCR, language identification, on-device translation, Manglish dictionary and Han/Latin segmentation. Model downloads require Internet; translation can work offline after download. Offline mode requires no API key. Optional Gemini 3.5 Flash-Lite smart mode uses your own API key; provider quotas and billing apply. Add the key in the app settings; it is never committed to the repository.
-- Protected Android windows are excluded by system capture restrictions; overlays may also be hidden by apps. Avoid translating passwords, payments, or sensitive personal data.
-- Android can end screen-sharing sessions; the bubble is not guaranteed to remain active after lock or restart. New consent is required for each new session. No automatic startup or security circumvention.
-- OCR bounding boxes and translations are approximate. Device tests required: full-display consent, model downloads, screen capture, both languages, locked/secure screens, overlay dismissal and stopping sharing. No guarantee of installation approval by Play Protect.
+1. Install a trusted APK and keep Play Protect enabled.
+2. Open the app, download the common offline language models (Wi-Fi recommended), and tap **开启悬浮按钮**. Grant the Android overlay permission if requested. This does not start screen sharing.
+3. Drag the floating **翻译** button to a convenient position. Tap it to request Android's screen capture consent. Canceling consent leaves the floating button available.
+4. Approve full-display sharing. The app captures one frame, releases the MediaProjection session, and then performs OCR and translation.
+5. Tap **原文** or the translated preview to restore the original screen. The preview also expires after 30 seconds.
+6. Long-press the floating button to choose Chinese or English, or tap **停止共享** to stop only screen sharing. To exit the floating service itself, use **退出悬浮服务** in the main app.
 
-## Build
-JDK 17, Gradle 8.9, SDK 35. GitHub Actions runs unit tests and uploads debug APK.
+## Repository structure
 
-## Optional OpenAI GPT
-See [gateway setup](gateway/README.md). Configure the private HTTPS gateway URL and token in the Android app to opt in to paid OpenAI translation. GPT falls back to configured Gemini, then offline. No OpenAI key is embedded in Android. A gateway is not deployed automatically.
+- `app/` — Native Java Android application, resources, ML Kit OCR, translation, tests.
+- `gateway/` — Optional self-hosted HTTPS translation gateway for the OpenAI API.
+- `.github/workflows/android.yml` — Android unit tests, APK packaging, optional encrypted personal APK, and latest-demo-artifact cleanup.
+- `.github/delivery-cert.pem` — Public certificate used for encrypted personal APK delivery.
+- Root Gradle files — Project and dependency configuration.
 
-## Personal APK (preconfigured Gemini)
-Set the repository Actions secret GEMINI_API_KEY. A main-branch push or manual main workflow builds the usual key-free demo and, if the secret is set, a separate personal APK encrypted to the delivery certificate. The delivery recipient decrypts the artifact outside GitHub and provides the APK directly; no API key or archive password needs to be entered by the installer. Install the resulting APK privately. No key entry is required on the phone. The key can be extracted from the APK itself, so do not distribute the decrypted APK. Keep the key restricted to Gemini API and monitor quota. The workflow never uploads the raw key-bearing APK.
+## Architecture and privacy
 
-The personal build normalizes common copied-key wrappers and masks the normalized key. A credential preflight reports only HTTP status; a failed preflight means cloud translation still needs verification.
+The floating overlay service and MediaProjection session have separate lifetimes. Each new capture requires explicit Android consent. Screenshots are processed in memory; the app does not upload or persist them. No AccessibilityService is used.
 
-Both legacy Google API keys and newer Gemini Auth keys (AQ. prefix) are accepted. A dot in a new Auth key is normal. The Google API preflight, not the prefix, determines whether authentication succeeds.
+ML Kit provides Chinese/Latin OCR, language identification and downloadable on-device translation models, with Manglish dictionary support. Offline translation works once the required models are downloaded.
+
+Optional cloud translation sends recognized text (not screenshots) to a configured GPT gateway or Gemini. GPT falls back to Gemini, then on-device translation. Provider quotas and API charges may apply. See [gateway setup](gateway/README.md); ChatGPT Plus does not include API credit. Keep API keys server-side whenever possible.
+
+Protected windows may be excluded by Android capture restrictions and may hide overlays. Do not translate passwords, payment screens or sensitive information. The app cannot guarantee detection of every sensitive screen. Locking the device or changing screen dimensions cancels the current capture/preview. Android may terminate the service; no automatic startup or security bypass is provided.
+
+## Build when ready
+
+Requirements: JDK 17, Gradle 8.9, Android SDK 35.
+
+Run locally:
+```sh
+gradle :app:testDebugUnitTest :app:assembleDebug
+```
+
+Or open GitHub Actions → **Android demo APK** → **Run workflow**, select `main`. The existing workflow also runs on qualifying main pushes and pull requests. The demo APK contains no embedded Gemini key.
+
+The current UI and on-demand capture changes require a successful compilation and real-device testing before release. Check overlay permission, capture consent and denial, single-frame release, long-press stop-sharing behavior, language choice, OCR, offline models, orientation changes, lock/secure windows and original-text restoration.
+
+## Optional personal APK
+
+If the repository Actions secret `GEMINI_API_KEY` is configured, the main workflow can build a separate personal APK and encrypt it to the delivery certificate. Only the encrypted package is uploaded; decrypt it with the corresponding private key outside GitHub. Do not distribute the decrypted APK: embedded credentials are extractable. Use restricted keys and monitor quota.
+
+The workflow accepts both legacy and newer Gemini Auth keys, masks credentials and reports only credential-preflight status. Never commit credentials or the private decryption key.
