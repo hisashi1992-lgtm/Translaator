@@ -1,0 +1,78 @@
+# Manual-only Android builds. No automatic trigger, store publishing, or key in source.
+definitions:
+  scripts:
+    - &prepare
+      name: Prepare Gradle 8.9 and Android SDK 35
+      script: |
+        set -euo pipefail
+        SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+        test -n "$SDK"
+        printf 'sdk.dir=%s\n' "$SDK" > local.properties
+        if [ ! -f "$SDK/platforms/android-35/android.jar" ] || [ ! -x "$SDK/build-tools/35.0.0/aapt2" ]; then
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"; fi
+          "$SDKMANAGER" --sdk_root="$SDK" "platforms;android-35" "build-tools;35.0.0"
+        fi
+        mkdir -p "$HOME/.translaator-tools"
+        if [ ! -x "$HOME/.translaator-tools/gradle-8.9/bin/gradle" ]; then
+          TMP="$(mktemp -d)"
+          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-8.9-bin.zip -o "$TMP/gradle.zip"
+          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-8.9-bin.zip.sha256 -o "$TMP/gradle.sha256"
+          printf '%s  %s\n' "$(tr -d '[:space:]' < "$TMP/gradle.sha256")" "$TMP/gradle.zip" | shasum -a 256 -c -
+          unzip -q "$TMP/gradle.zip" -d "$HOME/.translaator-tools"
+          rm -rf "$TMP"
+        fi
+        java -version
+        "$HOME/.translaator-tools/gradle-8.9/bin/gradle" --version
+
+workflows:
+  translaator-apk:
+    name: Translaator - Installable APK
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      java: 17
+    cache:
+      cache_paths:
+        - ~/.gradle/caches
+        - ~/.translaator-tools
+    scripts:
+      - *prepare
+      - name: Test and build APK without embedded secrets
+        script: |
+          set -euo pipefail
+          unset GEMINI_API_KEY
+          "$HOME/.translaator-tools/gradle-8.9/bin/gradle" --no-daemon :app:testDebugUnitTest :app:assembleDebug
+          mkdir -p delivery
+          cp app/build/outputs/apk/debug/app-debug.apk delivery/translaator-v0.5.1.apk
+    artifacts:
+      - delivery/*.apk
+
+  translaator-personal:
+    name: Translaator - Encrypted personal APK
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      java: 17
+      groups:
+        - translaator_secrets
+    cache:
+      cache_paths:
+        - ~/.gradle/caches
+        - ~/.translaator-tools
+    scripts:
+      - *prepare
+      - name: Build personal APK and encrypt delivery
+        script: |
+          set -euo pipefail
+          if [ -z "${GEMINI_API_KEY:-}" ]; then
+            echo "Set GEMINI_API_KEY in the translaator_secrets group."
+            exit 1
+          fi
+          test -f .github/delivery-cert.pem
+          mkdir -p delivery
+          trap 'rm -rf app/build' EXIT
+          "$HOME/.translaator-tools/gradle-8.9/bin/gradle" --no-daemon :app:testDebugUnitTest :app:assembleDebug
+          openssl cms -encrypt -binary -aes256 -in app/build/outputs/apk/debug/app-debug.apk -outform DER -out delivery/translaator-personal.cms .github/delivery-cert.pem
+    artifacts:
+      - delivery/*.cms

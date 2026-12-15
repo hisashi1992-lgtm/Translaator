@@ -42,6 +42,15 @@ Or open GitHub Actions → **Android demo APK** → **Run workflow**, select `ma
 
 The current UI and on-demand capture changes require a successful compilation and real-device testing before release. Check overlay permission, capture consent and denial, first post-consent choice (no automatic capture), stop without translating, single-frame surface detachment, repeated capture within one session, original restoration without stopping sharing, explicit and system stop-sharing behavior, automatic source detection, Chinese-only output, OCR, offline models, orientation changes, lock/secure windows and original-text restoration.
 
+## Codemagic (manual APK builds)
+
+Connect this repository in Codemagic as a native Android application and select the `main` branch. The root `codemagic.yaml` uses Java 17, Gradle 8.9 and Android SDK 35. No automatic builds or store publishing are configured.
+
+- **Translaator - Installable APK**: download the APK from build artifacts; configure your Gemini key once in the app settings. No cloud secret required.
+- **Translaator - Encrypted personal APK**: create the application environment variable group `translaator_secrets`, add `GEMINI_API_KEY` as a Secret, then select the personal workflow. The artifact is encrypted with the existing delivery certificate, not a publicly downloadable raw APK. Decrypt with your matching private key locally before installing.
+
+Both workflows build a debug-signed APK for personal testing, not Play Store release. If the signing key differs from a prior APK, Android may reject an in-place update; preserve settings or files before uninstalling. Codemagic does not inherit GitHub Actions secrets automatically.
+
 ## Optional personal APK
 
 If the repository Actions secret `GEMINI_API_KEY` is configured, the main workflow can build a separate personal APK and encrypt it to the delivery certificate. Only the encrypted package is uploaded; decrypt it with the corresponding private key outside GitHub. Do not distribute the decrypted APK: embedded credentials are extractable. Use restricted keys and monitor quota.
