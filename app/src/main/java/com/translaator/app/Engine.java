@@ -1,5 +1,6 @@
 package com.translaator.app;
 import com.google.android.gms.tasks.Tasks;
+import android.icu.text.Transliterator;
 import com.google.mlkit.common.model.DownloadConditions;
 import com.google.mlkit.nl.languageid.LanguageIdentification;
 import com.google.mlkit.nl.languageid.LanguageIdentifier;
@@ -9,6 +10,16 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.*;
 
 final class Engine implements AutoCloseable {
+    static final String TARGET = "zh";
+    private Transliterator simplifier;
+    private boolean checkedSimplifier;
+    String simplify(String text){
+        if(!checkedSimplifier){
+            checkedSimplifier=true;
+            try{simplifier=Transliterator.getInstance("Traditional-Simplified");}catch(IllegalArgumentException ignored){}
+        }
+        return simplifier==null?text:simplifier.transliterate(text);
+    }
     private final LanguageIdentifier id = LanguageIdentification.getClient();
     private final Map<String,Translator> translators = new HashMap<>();
     private static final Pattern RUNS = Pattern.compile("[\\p{IsHan}]+|[^\\p{IsHan}]+");
@@ -18,10 +29,10 @@ final class Engine implements AutoCloseable {
         return translators.get(key);
     }
     void prepare() throws Exception {
-        for(String[] p:new String[][]{{"en","zh"},{"ms","zh"},{"zh","en"},{"ms","en"}})
-            Tasks.await(translator(p[0],p[1]).downloadModelIfNeeded(new DownloadConditions.Builder().build()),180,TimeUnit.SECONDS);
+        for(String source:new String[]{"en","ms"})
+            Tasks.await(translator(source,TARGET).downloadModelIfNeeded(new DownloadConditions.Builder().build()),180,TimeUnit.SECONDS);
     }
-    String translate(String raw,String target) throws Exception {
+    String translate(String raw) throws Exception {
         if(!raw.matches("(?s).*\\p{L}.*")) return raw;
         Matcher matcher=RUNS.matcher(raw);
         StringBuilder out=new StringBuilder();
@@ -40,12 +51,12 @@ final class Engine implements AutoCloseable {
             }
             if(source.equals("und")) source="en";
             String supported=TranslateLanguage.fromLanguageTag(source);
-            if(supported==null||supported.equals(target)){out.append(text);continue;}
-            Translator tr=translator(supported,target);
+            if(supported==null||supported.equals(TARGET)){out.append(text);continue;}
+            Translator tr=translator(supported,TARGET);
             Tasks.await(tr.downloadModelIfNeeded(new DownloadConditions.Builder().build()),180,TimeUnit.SECONDS);
             out.append(Tasks.await(tr.translate(text),25,TimeUnit.SECONDS));
         }
-        return out.toString().trim();
+        return simplify(out.toString().trim());
     }
     public void close(){id.close();for(Translator t:translators.values())t.close();translators.clear();}
 }

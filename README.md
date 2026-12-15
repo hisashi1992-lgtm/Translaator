@@ -1,15 +1,15 @@
 # Translaator · 一键中文
 
-Native Android screen translation for Android 11+. [Figma design](https://www.figma.com/design/wUBC91HB1p3xM0POqwhNNL).
+Native Android screen translation into Simplified Chinese for Android 11+. [Figma design](https://www.figma.com/design/wUBC91HB1p3xM0POqwhNNL).
 
 ## How to use
 
 1. Install a trusted APK and keep Play Protect enabled.
-2. Open the app, download the common offline language models (Wi-Fi recommended), and tap **开启悬浮按钮**. Grant the Android overlay permission if requested. This does not start screen sharing.
+2. Open the app, optionally download common offline models in **翻译服务设置** (Wi-Fi recommended), and tap **开启悬浮按钮**. Grant the Android overlay permission if requested. This does not start screen sharing.
 3. Drag the floating **翻译** button to a convenient position. Tap it to request Android's screen capture consent. Canceling consent leaves the floating button available.
-4. Approve full-display sharing. The app captures one frame, releases the MediaProjection session, and then performs OCR and translation.
+4. Approve full-display sharing. The app captures one frame, releases the MediaProjection session, and then performs OCR, automatically detects the source language and translates into Simplified Chinese.
 5. Tap **原文** or the translated preview to restore the original screen. The preview also expires after 30 seconds.
-6. Long-press the floating button to choose Chinese or English, or tap **停止共享** to stop only screen sharing. To exit the floating service itself, use **退出悬浮服务** in the main app.
+6. Long-press the floating button and tap **停止共享** to stop only screen sharing. The target language is fixed to Simplified Chinese; no language selection is needed. To exit the floating service itself, use **退出悬浮服务** in the main app.
 
 ## Repository structure
 
@@ -23,7 +23,7 @@ Native Android screen translation for Android 11+. [Figma design](https://www.fi
 
 The floating overlay service and MediaProjection session have separate lifetimes. Each new capture requires explicit Android consent. Screenshots are processed in memory; the app does not upload or persist them. No AccessibilityService is used.
 
-ML Kit provides Chinese/Latin OCR, language identification and downloadable on-device translation models, with Manglish dictionary support. Offline translation works once the required models are downloaded.
+ML Kit provides Chinese/Latin OCR, language identification and downloadable on-device translation models, with Manglish dictionary support. English and Malay remain supported source languages; the app no longer offers an English translation target. Offline Traditional-to-Simplified normalization uses Android ICU when the transform is available. Offline translation works once the required models are downloaded.
 
 Optional cloud translation sends recognized text (not screenshots) to a configured GPT gateway or Gemini. GPT falls back to Gemini, then on-device translation. Provider quotas and API charges may apply. See [gateway setup](gateway/README.md); ChatGPT Plus does not include API credit. Keep API keys server-side whenever possible.
 
@@ -40,7 +40,7 @@ gradle :app:testDebugUnitTest :app:assembleDebug
 
 Or open GitHub Actions → **Android demo APK** → **Run workflow**, select `main`. The existing workflow also runs on qualifying main pushes and pull requests. The demo APK contains no embedded Gemini key.
 
-The current UI and on-demand capture changes require a successful compilation and real-device testing before release. Check overlay permission, capture consent and denial, single-frame release, long-press stop-sharing behavior, language choice, OCR, offline models, orientation changes, lock/secure windows and original-text restoration.
+The current UI and on-demand capture changes require a successful compilation and real-device testing before release. Check overlay permission, capture consent and denial, single-frame release, long-press stop-sharing behavior, automatic source detection, Chinese-only output, OCR, offline models, orientation changes, lock/secure windows and original-text restoration.
 
 ## Optional personal APK
 
