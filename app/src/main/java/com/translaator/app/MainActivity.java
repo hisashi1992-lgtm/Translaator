@@ -48,9 +48,9 @@ public class MainActivity extends Activity {
         LinearLayout intro=new LinearLayout(this);intro.setOrientation(1);intro.setPadding(dp(18),dp(18),dp(18),dp(18));intro.setBackground(shape(PALE,dp(16)));
         add(intro,text("翻译成中文",24,INK,true),10);
         add(intro,text("① 开启悬浮按钮",19,INK,false),8);
-        add(intro,text("② 点一下，允许共享",19,INK,false),8);
-        add(intro,text("③ 恢复原文，可继续翻译",19,INK,false),8);
-        add(intro,text("④ 再点按钮，继续翻译或停止共享",19,INK,false),0);
+        add(intro,text("② 点击 OFF，允许共享",19,INK,false),8);
+        add(intro,text("③ 选择翻译，查看中文",19,INK,false),8);
+        add(intro,text("④ 恢复原文，继续或停止",19,INK,false),0);
         add(homePanel,intro,16);
         permission=text("检查权限中",17,MUTED,false);add(homePanel,permission,8);
         add(homePanel,button("开启悬浮按钮",this::enableFloating),10);
@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
         }
         try{
             startForegroundService(new Intent(this,ScreenService.class).setAction(ScreenService.ACTION_ENABLE));
-            permission.setText("悬浮按钮已开启，待命时不共享屏幕");
+            permission.setText("悬浮按钮已开启，OFF 待命时不共享屏幕");
             moveTaskToBack(true);
         }catch(RuntimeException e){permission.setText("无法开启悬浮按钮，请重试");}
     }

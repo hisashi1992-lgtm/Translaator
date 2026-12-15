@@ -1,15 +1,15 @@
 # Translaator · 一键中文
 
-Native Android screen translation into Simplified Chinese for Android 11+. [Figma design](https://www.figma.com/design/wUBC91HB1p3xM0POqwhNNL).
+Native Android screen translation into Simplified Chinese for Android 11+. [Figma V4.1 design](https://www.figma.com/design/wUBC91HB1p3xM0POqwhNNL/?node-id=39-456).
 
 ## How to use
 
 1. Install a trusted APK and keep Play Protect enabled.
 2. Open the app, optionally download common offline models in **翻译服务设置** (Wi-Fi recommended), and tap **开启悬浮按钮**. Grant the Android overlay permission if requested. This does not start screen sharing.
-3. Drag the floating **翻译** button to a convenient position. Tap it to request Android's screen capture consent. Canceling consent leaves the floating button available.
-4. Approve full-display sharing. The app captures one requested frame, detaches the image surface, and retains the authorized MediaProjection session. OCR and translation produce Simplified Chinese.
+3. Drag the gray floating **OFF** button to a convenient position. Tap it to request Android's screen capture consent. Canceling consent returns to OFF.
+4. Approve full-display sharing. The bubble changes to amber **翻译**, and the first action menu offers **翻译 / 停止共享**. Approval alone does not capture or translate anything. Choose 翻译 to capture one requested frame, detach the image surface, and retain the authorized MediaProjection session. OCR and translation produce Simplified Chinese. Choose 停止共享 to return to OFF without translating. Closing the menu leaves sharing active.
 5. Tap **原文** or the translated preview to restore the original screen without ending sharing. The preview also expires after 30 seconds. The amber **共享中** bubble remains.
-6. Tap **共享中** to open **继续翻译 / 停止共享**. Continue captures another frame in the same authorized session; stop releases the projection and returns the bubble to gray standby. Long press also opens the menu. The target language is fixed to Simplified Chinese; no language selection is needed. To exit the floating service itself, use **退出悬浮服务** in the main app.
+6. Tap **共享中** to open **继续翻译 / 停止共享**. Continue captures another frame in the same authorized session; stop releases the projection and returns the bubble to gray **OFF** standby. Long press also opens the menu. The target language is fixed to Simplified Chinese; no language selection is needed. To exit the floating service itself, use **退出悬浮服务** in the main app.
 
 ## Repository structure
 
@@ -40,7 +40,7 @@ gradle :app:testDebugUnitTest :app:assembleDebug
 
 Or open GitHub Actions → **Android demo APK** → **Run workflow**, select `main`. The existing workflow also runs on qualifying main pushes and pull requests. The demo APK contains no embedded Gemini key.
 
-The current UI and on-demand capture changes require a successful compilation and real-device testing before release. Check overlay permission, capture consent and denial, single-frame surface detachment, repeated capture within one session, original restoration without stopping sharing, explicit and system stop-sharing behavior, automatic source detection, Chinese-only output, OCR, offline models, orientation changes, lock/secure windows and original-text restoration.
+The current UI and on-demand capture changes require a successful compilation and real-device testing before release. Check overlay permission, capture consent and denial, first post-consent choice (no automatic capture), stop without translating, single-frame surface detachment, repeated capture within one session, original restoration without stopping sharing, explicit and system stop-sharing behavior, automatic source detection, Chinese-only output, OCR, offline models, orientation changes, lock/secure windows and original-text restoration.
 
 ## Optional personal APK
 
