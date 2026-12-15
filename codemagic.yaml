@@ -39,6 +39,29 @@ workflows:
         - ~/.gradle/caches
         - ~/.translaator-tools
     scripts:
+      - name: Check personal build credentials before downloading tools
+        script: |
+          set -euo pipefail
+          test -s .github/delivery-cert.pem
+          openssl x509 -in .github/delivery-cert.pem -noout >/dev/null
+          python3 - <<'PY'
+          import os, re, sys, urllib.request, urllib.error
+          key = os.environ.get("GEMINI_API_KEY", "").strip()
+          if not key or not re.fullmatch(r"[A-Za-z0-9_.-]+={0,2}", key):
+              sys.exit("Set GEMINI_API_KEY to the raw key in the translaator_secrets Secret group.")
+          request = urllib.request.Request(
+              "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
+              headers={"x-goog-api-key": key})
+          try:
+              with urllib.request.urlopen(request, timeout=15):
+                  print("Gemini credential check passed.")
+          except urllib.error.HTTPError as exc:
+              if exc.code in (400, 401, 403):
+                  sys.exit("Gemini credential check rejected (HTTP %d). Check the API key and project access." % exc.code)
+              print("Gemini credential check inconclusive (HTTP %d); continuing." % exc.code)
+          except (OSError, TimeoutError):
+              print("Gemini credential check unavailable; continuing.")
+          PY
       - *prepare
       - name: Build personal APK and encrypt delivery
         script: |

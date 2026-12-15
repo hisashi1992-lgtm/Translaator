@@ -48,6 +48,16 @@ Connect this repository in Codemagic as a native Android application and select 
 
 Only one Codemagic workflow is configured: **Translaator - Encrypted personal APK**. Create the application environment variable group `translaator_secrets`, add `GEMINI_API_KEY` as a Secret, then select the personal workflow. The artifact is encrypted with the existing delivery certificate, not a publicly downloadable raw APK. Decrypt with your matching private key locally before installing.
 
+The workflow first checks the delivery certificate, key format and Gemini API access (a model-list request, not a translation request) before installing build tools. The credential is never printed. A rejected key stops the build early; temporary network errors are non-fatal.
+
+After a successful build, download `translaator-personal.cms` from the Codemagic artifacts. On a computer with OpenSSL and the original matching private key, decrypt locally:
+
+```sh
+openssl cms -decrypt -binary -inform DER -in translaator-personal.cms -recip delivery-cert.pem -inkey delivery-private.pem -out translaator-personal.apk
+```
+
+Download the public certificate from `.github/delivery-cert.pem` and substitute the actual path to your matching private key. Never upload the private key or decrypted APK. If that key is lost, the original encrypted artifact cannot be recovered; a new key pair and certificate are required for a new build.
+
 The workflow builds a debug-signed APK for personal testing, not Play Store release. If the signing key differs from a prior APK, Android may reject an in-place update; preserve settings or files before uninstalling. Codemagic does not inherit GitHub Actions secrets automatically.
 
 ## Optional personal APK
