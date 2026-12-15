@@ -46,10 +46,9 @@ The current UI and on-demand capture changes require a successful compilation an
 
 Connect this repository in Codemagic as a native Android application and select the `main` branch. The root `codemagic.yaml` uses Java 17, Gradle 8.9 and Android SDK 35. No automatic builds or store publishing are configured.
 
-- **Translaator - Installable APK**: download the APK from build artifacts; configure your Gemini key once in the app settings. No cloud secret required.
-- **Translaator - Encrypted personal APK**: create the application environment variable group `translaator_secrets`, add `GEMINI_API_KEY` as a Secret, then select the personal workflow. The artifact is encrypted with the existing delivery certificate, not a publicly downloadable raw APK. Decrypt with your matching private key locally before installing.
+Only one Codemagic workflow is configured: **Translaator - Encrypted personal APK**. Create the application environment variable group `translaator_secrets`, add `GEMINI_API_KEY` as a Secret, then select the personal workflow. The artifact is encrypted with the existing delivery certificate, not a publicly downloadable raw APK. Decrypt with your matching private key locally before installing.
 
-Both workflows build a debug-signed APK for personal testing, not Play Store release. If the signing key differs from a prior APK, Android may reject an in-place update; preserve settings or files before uninstalling. Codemagic does not inherit GitHub Actions secrets automatically.
+The workflow builds a debug-signed APK for personal testing, not Play Store release. If the signing key differs from a prior APK, Android may reject an in-place update; preserve settings or files before uninstalling. Codemagic does not inherit GitHub Actions secrets automatically.
 
 ## Optional personal APK
 

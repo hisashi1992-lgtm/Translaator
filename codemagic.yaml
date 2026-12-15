@@ -26,28 +26,6 @@ definitions:
         "$HOME/.translaator-tools/gradle-8.9/bin/gradle" --version
 
 workflows:
-  translaator-apk:
-    name: Translaator - Installable APK
-    instance_type: mac_mini_m2
-    max_build_duration: 30
-    environment:
-      java: 17
-    cache:
-      cache_paths:
-        - ~/.gradle/caches
-        - ~/.translaator-tools
-    scripts:
-      - *prepare
-      - name: Test and build APK without embedded secrets
-        script: |
-          set -euo pipefail
-          unset GEMINI_API_KEY
-          "$HOME/.translaator-tools/gradle-8.9/bin/gradle" --no-daemon :app:testDebugUnitTest :app:assembleDebug
-          mkdir -p delivery
-          cp app/build/outputs/apk/debug/app-debug.apk delivery/translaator-v0.5.1.apk
-    artifacts:
-      - delivery/*.apk
-
   translaator-personal:
     name: Translaator - Encrypted personal APK
     instance_type: mac_mini_m2
@@ -74,5 +52,6 @@ workflows:
           trap 'rm -rf app/build' EXIT
           "$HOME/.translaator-tools/gradle-8.9/bin/gradle" --no-daemon :app:testDebugUnitTest :app:assembleDebug
           openssl cms -encrypt -binary -aes256 -in app/build/outputs/apk/debug/app-debug.apk -outform DER -out delivery/translaator-personal.cms .github/delivery-cert.pem
+          test -s delivery/translaator-personal.cms
     artifacts:
       - delivery/*.cms
