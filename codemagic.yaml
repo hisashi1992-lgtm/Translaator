@@ -27,7 +27,7 @@ definitions:
 
 workflows:
   translaator-personal:
-    name: Translaator - Encrypted personal APK
+    name: Translaator - Personal APK
     instance_type: mac_mini_m2
     max_build_duration: 30
     environment:
@@ -42,8 +42,6 @@ workflows:
       - name: Check personal build credentials before downloading tools
         script: |
           set -euo pipefail
-          test -s .github/delivery-cert.pem
-          openssl x509 -in .github/delivery-cert.pem -noout >/dev/null
           python3 - <<'PY'
           import os, re, sys, urllib.request, urllib.error
           key = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -63,18 +61,18 @@ workflows:
               print("Gemini credential check unavailable; continuing.")
           PY
       - *prepare
-      - name: Build personal APK and encrypt delivery
+      - name: Build installable personal APK
         script: |
           set -euo pipefail
           if [ -z "${GEMINI_API_KEY:-}" ]; then
             echo "Set GEMINI_API_KEY in the translaator_secrets group."
             exit 1
           fi
-          test -f .github/delivery-cert.pem
           mkdir -p delivery
           trap 'rm -rf app/build' EXIT
           "$HOME/.translaator-tools/gradle-8.9/bin/gradle" --no-daemon :app:testDebugUnitTest :app:assembleDebug
-          openssl cms -encrypt -binary -aes256 -in app/build/outputs/apk/debug/app-debug.apk -outform DER -out delivery/translaator-personal.cms .github/delivery-cert.pem
-          test -s delivery/translaator-personal.cms
+          cp app/build/outputs/apk/debug/app-debug.apk delivery/translaator-personal.apk
+          test -s delivery/translaator-personal.apk
+          unzip -tq delivery/translaator-personal.apk >/dev/null
     artifacts:
-      - delivery/*.cms
+      - delivery/translaator-personal.apk
