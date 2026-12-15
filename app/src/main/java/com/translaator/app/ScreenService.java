@@ -47,7 +47,7 @@ public class ScreenService extends Service {
     private final BroadcastReceiver screenReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){if(Intent.ACTION_SCREEN_OFF.equals(i.getAction())){cancel();}}
     };
-    private static final int GREEN=0xff244c32, INK=0xff17251c, AMBER=0xffe8be70, PAPER=0xfffff9ed, PALE=0xffdce8d4;
+    private static final int GREEN=0xff244c32, INK=0xff17251c, AMBER=0xffe8be70, SLEEP=0xffe0e5d8, PAPER=0xfffff9ed, PALE=0xffdce8d4;
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private WindowManager.LayoutParams params(int w,int h,int flags){
         WindowManager.LayoutParams p=new WindowManager.LayoutParams(w,h,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,flags,PixelFormat.TRANSLUCENT);
@@ -72,8 +72,8 @@ public class ScreenService extends Service {
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,ScreenService.class).setAction(ACTION_STOP_SHARE),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent open=PendingIntent.getActivity(this,2,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this,"screen_translate").setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentTitle(sharing?"一键中文 · 获取画面":"一键中文 · 悬浮待命")
-            .setContentText(sharing?"仅获取一次画面":"点击悬浮按钮后才请求共享")
+            .setContentTitle(sharing?"一键中文 · 正在共享屏幕":"一键中文 · 悬浮待命")
+            .setContentText(sharing?"按需翻译 · 点击停止共享结束会话":"点击悬浮按钮后才请求共享")
             .setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,"停止共享",stop).build()).build();
     }
     private void foreground(boolean sharing){
@@ -103,7 +103,7 @@ public class ScreenService extends Service {
     private void requestConsent(){
         if(!running||dead||awaitingConsent||busy||blocked()||!Settings.canDrawOverlays(this))return;
         hideMenu();awaitingConsent=true;int id=++consentId;
-        bubble.setText("授权");bubble.setContentDescription("等待屏幕共享授权");
+        bubble.setText("授权");bubble.setBackground(MainActivity.shape(AMBER,dp(41)));bubble.setContentDescription("等待屏幕共享授权");
         try{startActivity(new Intent(this,CapturePermissionActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("consentId",id));}
         catch(RuntimeException e){awaitingConsent=false;restoreBubble();notice("无法打开共享授权，请打开应用后重试");}
     }
@@ -143,12 +143,12 @@ public class ScreenService extends Service {
     }
     private void showBubble(){
         if(dead||bubble!=null)return;
-        bubble=label("翻译",24,INK,AMBER);bubble.setBackground(MainActivity.shape(AMBER,dp(41)));bubble.setContentDescription("翻译当前屏幕，长按设置");bubble.setElevation(dp(4));
+        bubble=label("翻译",24,INK,SLEEP);bubble.setBackground(MainActivity.shape(SLEEP,dp(41)));bubble.setContentDescription("翻译当前屏幕，长按设置");bubble.setElevation(dp(4));
         bubbleParams=params(dp(82),dp(82),WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
         bubbleParams.x=Math.max(0,screenW()-dp(90));bubbleParams.y=screenH()/2;
-        bubble.setOnClickListener(v->{if(overlay!=null){cancel();return;}if(busy||awaitingConsent)return;if(menu!=null){hideMenu();return;}requestConsent();});
+        bubble.setOnClickListener(v->{if(menu!=null){hideMenu();return;}if(overlay!=null){restoreOriginal();return;}if(awaitingConsent)return;if(projection!=null){openMenu();return;}if(!busy)requestConsent();});
         bubble.setOnLongClickListener(v->{if(!awaitingConsent){if(menu!=null)hideMenu();else openMenu();}return true;});
-        bubble.setOnTouchListener(new View.OnTouchListener(){float x,y;int bx,by;boolean moved,held;final Runnable longPress=()->{held=true;bubble.performLongClick();};
+        bubble.setOnTouchListener(new View.OnTouchListener(){float x,y;int bx,by;boolean moved,held;final Runnable longPress=()->{held=true;if(bubble!=null)bubble.performLongClick();};
             public boolean onTouch(View v,android.view.MotionEvent e){switch(e.getActionMasked()){
                 case MotionEvent.ACTION_DOWN:x=e.getRawX();y=e.getRawY();bx=bubbleParams.x;by=bubbleParams.y;moved=false;held=false;main.postDelayed(longPress,600);return true;
                 case MotionEvent.ACTION_MOVE:float dx=e.getRawX()-x,dy=e.getRawY()-y;if(held)return true;if(Math.abs(dx)+Math.abs(dy)>dp(8)){moved=true;main.removeCallbacks(longPress);hideMenu();bubbleParams.x=Math.max(0,Math.min(screenW()-dp(82),bx+(int)dx));bubbleParams.y=Math.max(dp(30),Math.min(screenH()-dp(106),by+(int)dy));wm.updateViewLayout(bubble,bubbleParams);}return true;
@@ -161,13 +161,17 @@ public class ScreenService extends Service {
     private void openMenu(){
         if(menu!=null||awaitingConsent)return;
         menu=new LinearLayout(this);menu.setOrientation(1);menu.setPadding(dp(12),dp(12),dp(12),dp(12));menu.setBackground(MainActivity.shape(PAPER,dp(18)));menu.setElevation(dp(8));
-        TextView title=label("翻译设置    ×",23,INK,PAPER);title.setMinHeight(dp(40));title.setOnClickListener(v->hideMenu());menu.addView(title);
-        LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);info.setPadding(dp(14),dp(14),dp(14),dp(14));info.setBackground(MainActivity.shape(PALE,dp(12)));
-        TextView fixed=label("固定翻译为简体中文",21,INK,PALE);fixed.setGravity(Gravity.START);info.addView(fixed,new LinearLayout.LayoutParams(-1,-2));
-        TextView auto=label("自动识别原文语言",17,0xff344237,PALE);auto.setTypeface(null,Typeface.NORMAL);auto.setGravity(Gravity.START);LinearLayout.LayoutParams autoLp=new LinearLayout.LayoutParams(-1,-2);autoLp.topMargin=dp(6);info.addView(auto,autoLp);
-        LinearLayout.LayoutParams infoLp=new LinearLayout.LayoutParams(-1,-2);infoLp.topMargin=dp(8);menu.addView(info,infoLp);
-        TextView stop=label("停止共享",22,Color.WHITE,GREEN);LinearLayout.LayoutParams stopLp=new LinearLayout.LayoutParams(-1,dp(64));stopLp.topMargin=dp(10);menu.addView(stop,stopLp);stop.setOnClickListener(v->stopSharing());stop.setFocusable(true);
-        TextView hint=label("只停止屏幕共享，悬浮按钮仍在。",17,INK,PAPER);hint.setTypeface(null,Typeface.NORMAL);hint.setMinHeight(dp(56));menu.addView(hint);
+        boolean sharing=projection!=null;
+        TextView title=label(sharing?"屏幕共享中    ×":"悬浮待命    ×",23,INK,PAPER);title.setMinHeight(dp(48));title.setOnClickListener(v->hideMenu());menu.addView(title);
+        TextView info=label(sharing?"共享已开启 · 按需翻译为中文":"尚未共享屏幕",17,INK,PALE);info.setMinHeight(dp(52));menu.addView(info);
+        TextView next=label(sharing?"继续翻译":"开始翻译",22,Color.WHITE,GREEN);
+        LinearLayout.LayoutParams nextLp=new LinearLayout.LayoutParams(-1,dp(64));nextLp.topMargin=dp(10);menu.addView(next,nextLp);
+        next.setEnabled(!busy);next.setAlpha(busy?0.55f:1f);next.setFocusable(true);
+        next.setOnClickListener(v->{hideMenu();if(projection!=null){if(!busy)capture();}else requestConsent();});
+        if(sharing){
+            TextView stop=label("停止共享",22,INK,SLEEP);LinearLayout.LayoutParams stopLp=new LinearLayout.LayoutParams(-1,dp(64));stopLp.topMargin=dp(10);menu.addView(stop,stopLp);stop.setOnClickListener(v->stopSharing());stop.setFocusable(true);
+        }
+        TextView hint=label(sharing?"恢复原文不会停止共享。":"点一下开始共享及翻译。",17,INK,PAPER);hint.setTypeface(null,Typeface.NORMAL);hint.setMinHeight(dp(52));menu.addView(hint);
         int width=Math.min(dp(320),screenW()-dp(24));
         WindowManager.LayoutParams p=params(width,-2,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
         p.x=Math.max(dp(8),(screenW()-width)/2);
@@ -176,7 +180,14 @@ public class ScreenService extends Service {
     private void remove(View v){if(v!=null&&wm!=null)try{wm.removeViewImmediate(v);}catch(IllegalArgumentException ignored){}}
     private void hideMenu(){remove(menu);menu=null;}
     private void clearOverlay(){remove(overlay);overlay=null;}
-    private void restoreBubble(){if(bubble!=null){bubble.setVisibility(View.VISIBLE);bubble.setText("翻译");bubble.setTextSize(24);bubble.setTextColor(INK);bubble.setBackground(MainActivity.shape(AMBER,dp(41)));bubble.setContentDescription("翻译当前屏幕，长按设置");}}
+    private void restoreBubble(){
+        if(bubble==null)return;
+        boolean active=projection!=null;
+        bubble.setVisibility(View.VISIBLE);bubble.setText(active?"共享中":"翻译");bubble.setTextSize(active?19:24);bubble.setTextColor(INK);
+        bubble.setBackground(MainActivity.shape(active?AMBER:SLEEP,dp(41)));
+        bubble.setContentDescription(active?"屏幕共享中，点击继续翻译或停止共享":"悬浮待命，点击开启共享并翻译");
+    }
+    private void restoreOriginal(){generation++;busy=false;endFrame();hideMenu();clearOverlay();restoreBubble();}
     private void cancel(){generation++;consentId++;awaitingConsent=false;busy=false;releaseProjection();hideMenu();clearOverlay();restoreBubble();}
     private boolean blocked(){
         KeyguardManager k=getSystemService(KeyguardManager.class);
@@ -194,7 +205,7 @@ public class ScreenService extends Service {
         if(bubble!=null)bubble.setVisibility(View.INVISIBLE);
         main.postDelayed(()->{
             if(dead||generation!=token)return;
-            if(blocked()){failure(token,"锁屏时无法翻译");return;}
+            if(blocked()){cancel();notice("锁屏时无法翻译");return;}
             try{
                 endFrame();
                 ImageReader source=ImageReader.newInstance(width,height,PixelFormat.RGBA_8888,2);
@@ -205,7 +216,7 @@ public class ScreenService extends Service {
                     Bitmap bitmap=null;
                     try(Image image=r.acquireLatestImage()){
                         if(image==null)return;
-                        if(blocked()){failure(token,"锁屏时无法翻译");return;}
+                        if(blocked()){cancel();notice("锁屏时无法翻译");return;}
                         Image.Plane plane=image.getPlanes()[0];
                         ByteBuffer buffer=plane.getBuffer();
                         int stride=plane.getRowStride(),pixel=plane.getPixelStride();
@@ -222,7 +233,7 @@ public class ScreenService extends Service {
                         }finally{if(bitmap!=full)full.recycle();}
                     }catch(RuntimeException e){failure(token,"无法读取画面");return;}
                     if(bitmap==null)return;
-                    releaseProjection();
+                    endFrame(); // Detach the frame surface, retain the user-approved sharing session.
                     if(dead||generation!=token){bitmap.recycle();return;}
                     final Bitmap captured=bitmap;restoreBubble();bubble.setText("翻译中");bubble.setTextSize(19);bubble.setBackground(MainActivity.shape(PALE,dp(41)));bubble.setContentDescription("正在翻译");
                     try{worker.execute(()->process(captured,token,width,height));}catch(RejectedExecutionException e){captured.recycle();failure(token,"翻译服务已关闭");}
@@ -271,14 +282,14 @@ public class ScreenService extends Service {
             WindowManager.LayoutParams p=params(-1,-1,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
             // Read-only review: dismiss before interacting with the underlying app.
             overlay.setContentDescription("翻译预览，点击任意位置恢复原文");
-            overlay.setOnClickListener(v->cancel());
+            overlay.setOnClickListener(v->restoreOriginal());
             try{wm.addView(overlay,p);}catch(RuntimeException e){cancel();notice("无法显示翻译覆盖层");return;}
-            main.postDelayed(()->{if(generation==token&&overlay!=null)cancel();},30000);
+            main.postDelayed(()->{if(generation==token&&overlay!=null)restoreOriginal();},30000);
             if(bubble!=null){remove(bubble);try{wm.addView(bubble,bubbleParams);}catch(RuntimeException e){stopSelf();return;}bubble.setText("原文");bubble.setTextSize(24);bubble.setTextColor(Color.WHITE);bubble.setBackground(MainActivity.shape(GREEN,dp(41)));bubble.setContentDescription("恢复原文");}
             notice(offlineFallback?"智能翻译不可用，已切换离线翻译":failed>0?"部分文字未能翻译，点击画面恢复原文":"已翻译为中文，点击原文恢复");
         });
     }
-    private void failure(int token,String message){main.post(()->{if(dead||generation!=token)return;busy=false;releaseProjection();restoreBubble();notice(message);});}
+    private void failure(int token,String message){main.post(()->{if(dead||generation!=token)return;busy=false;endFrame();hideMenu();restoreBubble();notice(message);});}
     private void notice(String message){Toast.makeText(this,message,Toast.LENGTH_SHORT).show();}
     private final class TranslationView extends View {
         private final List<Piece> items;private final int width,height;private final Paint bg=new Paint(Paint.ANTI_ALIAS_FLAG);private final TextPaint text=new TextPaint(Paint.ANTI_ALIAS_FLAG);

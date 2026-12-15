@@ -7,9 +7,9 @@ Native Android screen translation into Simplified Chinese for Android 11+. [Figm
 1. Install a trusted APK and keep Play Protect enabled.
 2. Open the app, optionally download common offline models in **翻译服务设置** (Wi-Fi recommended), and tap **开启悬浮按钮**. Grant the Android overlay permission if requested. This does not start screen sharing.
 3. Drag the floating **翻译** button to a convenient position. Tap it to request Android's screen capture consent. Canceling consent leaves the floating button available.
-4. Approve full-display sharing. The app captures one frame, releases the MediaProjection session, and then performs OCR, automatically detects the source language and translates into Simplified Chinese.
-5. Tap **原文** or the translated preview to restore the original screen. The preview also expires after 30 seconds.
-6. Long-press the floating button and tap **停止共享** to stop only screen sharing. The target language is fixed to Simplified Chinese; no language selection is needed. To exit the floating service itself, use **退出悬浮服务** in the main app.
+4. Approve full-display sharing. The app captures one requested frame, detaches the image surface, and retains the authorized MediaProjection session. OCR and translation produce Simplified Chinese.
+5. Tap **原文** or the translated preview to restore the original screen without ending sharing. The preview also expires after 30 seconds. The amber **共享中** bubble remains.
+6. Tap **共享中** to open **继续翻译 / 停止共享**. Continue captures another frame in the same authorized session; stop releases the projection and returns the bubble to gray standby. Long press also opens the menu. The target language is fixed to Simplified Chinese; no language selection is needed. To exit the floating service itself, use **退出悬浮服务** in the main app.
 
 ## Repository structure
 
@@ -21,7 +21,7 @@ Native Android screen translation into Simplified Chinese for Android 11+. [Figm
 
 ## Architecture and privacy
 
-The floating overlay service and MediaProjection session have separate lifetimes. Each new capture requires explicit Android consent. Screenshots are processed in memory; the app does not upload or persist them. No AccessibilityService is used.
+The floating overlay service and MediaProjection session have separate lifetimes. Each new sharing session requires explicit Android consent. During an active session only requested frames are read; the capture surface is detached between requests. The Android sharing indicator remains visible until the session ends. Screenshots are processed in memory; the app does not upload or persist them. No AccessibilityService is used.
 
 ML Kit provides Chinese/Latin OCR, language identification and downloadable on-device translation models, with Manglish dictionary support. English and Malay remain supported source languages; the app no longer offers an English translation target. Offline Traditional-to-Simplified normalization uses Android ICU when the transform is available. Offline translation works once the required models are downloaded.
 
@@ -40,7 +40,7 @@ gradle :app:testDebugUnitTest :app:assembleDebug
 
 Or open GitHub Actions → **Android demo APK** → **Run workflow**, select `main`. The existing workflow also runs on qualifying main pushes and pull requests. The demo APK contains no embedded Gemini key.
 
-The current UI and on-demand capture changes require a successful compilation and real-device testing before release. Check overlay permission, capture consent and denial, single-frame release, long-press stop-sharing behavior, automatic source detection, Chinese-only output, OCR, offline models, orientation changes, lock/secure windows and original-text restoration.
+The current UI and on-demand capture changes require a successful compilation and real-device testing before release. Check overlay permission, capture consent and denial, single-frame surface detachment, repeated capture within one session, original restoration without stopping sharing, explicit and system stop-sharing behavior, automatic source detection, Chinese-only output, OCR, offline models, orientation changes, lock/secure windows and original-text restoration.
 
 ## Optional personal APK
 

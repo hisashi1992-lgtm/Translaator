@@ -49,11 +49,12 @@ public class MainActivity extends Activity {
         add(intro,text("翻译成中文",24,INK,true),10);
         add(intro,text("① 开启悬浮按钮",19,INK,false),8);
         add(intro,text("② 点一下，允许共享",19,INK,false),8);
-        add(intro,text("③ 阅读中文，恢复原文",19,INK,false),0);
+        add(intro,text("③ 恢复原文，可继续翻译",19,INK,false),8);
+        add(intro,text("④ 再点按钮，继续翻译或停止共享",19,INK,false),0);
         add(homePanel,intro,16);
         permission=text("检查权限中",17,MUTED,false);add(homePanel,permission,8);
         add(homePanel,button("开启悬浮按钮",this::enableFloating),10);
-        add(homePanel,text("平时不共享屏幕，保护您的隐私。",17,MUTED,false),14);
+        add(homePanel,text("待命时不共享；停止共享后仍保留悬浮按钮。",17,MUTED,false),14);
         add(homePanel,secondary("停止共享",()->{
             if(ScreenService.running)startService(new Intent(this,ScreenService.class).setAction(ScreenService.ACTION_STOP_SHARE));
             permission.setText(ScreenService.running?"屏幕共享已关闭，悬浮按钮保留":"屏幕共享已关闭，悬浮按钮未开启");
